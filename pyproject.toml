@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "turboeda"
-version = "1.0.0"
+version = "1.0.1"
 description = "One-command EDA report generator (HTML with Plotly)."
 readme = "README.md"
 authors = [{name = "Tamas Rozsahegyi"}]
@@ -30,6 +30,8 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 

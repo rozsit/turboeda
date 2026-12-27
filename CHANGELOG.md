@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## [1.0.1] - 2026-12-27
+### Added
+- Python 3.14 and 3.15 are now tested and listed as supported.
+
 ## [1.0.0] - 2026-12-27
 ### Added
 - `eda()`: one call for a CSV/Excel file or a pandas DataFrame. In Jupyter the report appears under the cell.
