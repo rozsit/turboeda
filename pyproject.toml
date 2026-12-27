@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "turboeda"
-version = "0.2.3"
+version = "1.0.0"
 description = "One-command EDA report generator (HTML with Plotly)."
 readme = "README.md"
-authors = [{name = "Tamas Rozsahegyi", email = "you@example.com"}]
+authors = [{name = "Tamas Rozsahegyi"}]
 license = {text = "MIT"}
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
   "pandas>=2.0",
   "numpy>=1.25",
@@ -17,25 +17,27 @@ dependencies = [
   "jinja2>=3.1",
   "chardet>=5.2",
   "openpyxl>=3.1",
-  "typer>=0.12",
-  "importlib-resources>=6.4; python_version<'3.11'"
+  "typer>=0.12"
 ]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
 [project.scripts]
-turboeda = "turboeda.cli:app"
+turboeda = "turboeda.cli:main"
 
 [tool.hatch.build]
 include = [

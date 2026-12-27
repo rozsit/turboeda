@@ -1,20 +1,34 @@
-@'
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## [0.2.1] - 2025-09-19
+## [1.0.0] - 2026-12-27
 ### Added
-- GitHub Actions: Trusted Publishing workflow to PyPI.
-- CI workflow (multi-Python import/smoke test).
+- `eda()`: one call for a CSV/Excel file or a pandas DataFrame. In Jupyter the report appears under the cell.
+- New charts: missing values, box plots and records over time; in the `deep` profile also scatter plots of the
+  strongest correlations and box plots by category.
+- Automatic detection of the CSV delimiter, decimal comma and thousands separators. English conventions win when in doubt.
+- `--encoding` option, TSV files, and a note in the report when only a sample was analyzed.
 
 ### Changed
-- README: prefer short CLI form (`turboeda "data.csv" --open`) over `report` subcommand in examples.
-- Docs polish: Jupyter usage, defaults, tips.
+- `--profile` now works: `quick` skips correlations, `deep` uses all rows and columns.
+- Ambiguous dates such as `03/04/2024` are read month first, unless the column shows that the day comes first.
+- `--sep` defaults to auto-detection instead of a comma.
+- Charts hold aggregated data, so the report no longer grows with the number of rows.
+- Boolean columns are treated as categorical, and numbers keep full precision (no downcasting).
+- Python 3.10 or later is required.
+- Releases are published only if the tests pass.
 
-### Links
-- Release: https://github.com/rozsit/turboeda/releases/tag/v0.2.1
-- Issues:  https://github.com/rozsit/turboeda/issues
+### Fixed
+- Crash on CSV files whose first accented character comes late in the file.
+- Semicolon separated files were silently read as a single column.
+- `turboeda report data.csv` failed with an error.
+- The Datetime section of the report was empty.
 
-## [Unreleased]
-- (Add new entries here for the next version.)
-'@ | Out-File -Encoding utf8 .\CHANGELOG.md
+## [0.2.3] - 2025-09-19
+- Added Python version classifiers.
+
+## [0.2.2] - 2025-09-19
+- README: fixed CLI examples.
+
+## [0.2.1] - 2025-09-19
+- Trusted Publishing workflow to PyPI, CI workflow, README updates.

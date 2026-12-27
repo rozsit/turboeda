@@ -13,6 +13,7 @@ def analyze_summary(df: pd.DataFrame) -> dict:
 
     return {
         "n_rows": int(n_rows),
+        "n_rows_total": int(df.attrs.get("n_rows_total", n_rows)),  # before sampling
         "n_cols": int(n_cols),
         "memory_mb": round(mem_mb, 3),
         "dtypes": dtypes,

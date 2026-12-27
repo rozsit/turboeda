@@ -1,5 +1,9 @@
 """turboeda: One-command EDA report generator."""
 
-from .eda_report import EDAReport  # noqa: F401
+from importlib.metadata import version
 
-__all__ = ["EDAReport"]
+from .eda_report import EDAReport, eda
+
+__version__ = version("turboeda")
+
+__all__ = ["EDAReport", "eda", "__version__"]

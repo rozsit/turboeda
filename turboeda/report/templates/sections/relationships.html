@@ -1,0 +1,19 @@
+{% if scatter_figs or box_figs %}
+<section id="relationships">
+  <h2>Relationships</h2>
+  {% for fig in scatter_figs %}
+  <div class="card">
+    <h4>{{ fig.col }}</h4>
+    <p class="muted">Pearson r = {{ "%.2f" | format(fig.r) }}, {{ fig.n | num }} points shown</p>
+    {{ fig.div | safe }}
+  </div>
+  {% endfor %}
+  {% for fig in box_figs %}
+  <div class="card">
+    <h4>{{ fig.col }}</h4>
+    <p class="muted">The category explains {{ "%.0f" | format(fig.eta * 100) }}% of the variance</p>
+    {{ fig.div | safe }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}

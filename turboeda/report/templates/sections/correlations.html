@@ -1,22 +1,23 @@
+{% if profile != "quick" %}
 <section id="correlations">
   <h2>Correlations</h2>
-  <div class="muted">Columns included (capped): {{ cols | length }}</div>
-
-  {% if pearson_div %}
-    <div class="card">
-      <h3>Pearson</h3>
-      {{ pearson_div | safe }}
-    </div>
-  {% else %}
-    <p class="muted">Not enough numeric columns for Pearson correlation.</p>
+  {% if corr_cols | length < roles.numeric | length %}
+  <p class="muted">First {{ corr_cols | length }} of {{ roles.numeric | length }} numeric columns.</p>
   {% endif %}
-
+  {% if pearson_div %}
+  <div class="card">
+    <h3>Pearson</h3>
+    {{ pearson_div | safe }}
+  </div>
+  {% endif %}
   {% if spearman_div %}
-    <div class="card">
-      <h3>Spearman</h3>
-      {{ spearman_div | safe }}
-    </div>
-  {% else %}
-    <p class="muted">Not enough numeric columns for Spearman correlation.</p>
+  <div class="card">
+    <h3>Spearman</h3>
+    {{ spearman_div | safe }}
+  </div>
+  {% endif %}
+  {% if not pearson_div and not spearman_div %}
+  <p class="muted">Not enough numeric columns for correlations.</p>
   {% endif %}
 </section>
+{% endif %}

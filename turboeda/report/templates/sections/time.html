@@ -1,0 +1,11 @@
+{% if time_figs %}
+<section id="time">
+  <h2>Records over time</h2>
+  {% for fig in time_figs %}
+  <div class="card">
+    <h4>{{ fig.col }} – rows per {{ fig.unit }}</h4>
+    {{ fig.div | safe }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}

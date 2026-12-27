@@ -3,85 +3,72 @@
   <div class="card">
     <h3>Numeric</h3>
     {% if numeric %}
-      {% for col, info in numeric.items() %}
-        <div class="card">
-          <h4><code>{{ col }}</code></h4>
-          <ul>
-            <li>count: {{ info.describe.get('count') }}</li>
-            <li>mean: {{ info.describe.get('mean') }}</li>
-            <li>std: {{ info.describe.get('std') }}</li>
-            <li>min: {{ info.describe.get('min') }}, 1%: {{ info.describe.get('1%') }}, 5%: {{ info.describe.get('5%') }}</li>
-            <li>25%: {{ info.describe.get('25%') }}, 50%: {{ info.describe.get('50%') }}, 75%: {{ info.describe.get('75%') }}</li>
-            <li>95%: {{ info.describe.get('95%') }}, 99%: {{ info.describe.get('99%') }}, max: {{ info.describe.get('max') }}</li>
-            <li>IQR outliers (1.5×IQR rule): {{ info.iqr_outliers }}</li>
-            <li>Missing: {{ info.n_missing }}</li>
-          </ul>
-        </div>
-      {% endfor %}
+    <div class="scroll">
+      <table>
+        <tr><th>Column</th><th>Count</th><th>Missing</th><th>Mean</th><th>Std</th><th>Min</th><th>1%</th><th>5%</th><th>25%</th><th>50%</th><th>75%</th><th>95%</th><th>99%</th><th>Max</th><th title="Outside 1.5 × IQR">Outliers</th></tr>
+        {% for col, info in numeric.items() %}
+        <tr><td><code>{{ col }}</code></td><td>{{ info.describe['count'] | num }}</td><td>{{ info.n_missing | num }}</td>{% for k in ['mean', 'std', 'min', '1%', '5%', '25%', '50%', '75%', '95%', '99%', 'max'] %}<td>{{ info.describe[k] | num }}</td>{% endfor %}<td>{{ info.iqr_outliers | num }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
     {% else %}
       <p class="muted">No numeric columns detected.</p>
     {% endif %}
   </div>
 
+  {% for fig in numeric_figs %}
+  <div class="card">
+    <h4>{{ fig.col }}</h4>
+    {{ fig.div | safe }}
+  </div>
+  {% endfor %}
+  {% if numeric_figs | length < numeric | length %}
+  <p class="muted">Charts shown for {{ numeric_figs | length }} of {{ numeric | length }} numeric columns.</p>
+  {% endif %}
+
   <div class="card">
     <h3>Categorical</h3>
     {% if categorical %}
       {% for col, info in categorical.items() %}
-        <div class="card">
-          <h4><code>{{ col }}</code></h4>
-          <p>Unique: {{ info.n_unique }}, Rare (&lt;1% or &lt;2 rows): {{ info.rare_below_threshold }}, Missing: {{ info.n_missing }}</p>
+        <details>
+          <summary><code>{{ col }}</code> – unique: {{ info.n_unique }}, rare (&lt;1% or &lt;2 rows): {{ info.rare_below_threshold }}, missing: {{ info.n_missing | num }}</summary>
           <ul>
             {% for val, cnt in info.top_values.items() %}
-              <li>{{ val }}: {{ cnt }}</li>
+              <li>{{ val }}: {{ cnt | num }}</li>
             {% endfor %}
           </ul>
-        </div>
+        </details>
       {% endfor %}
     {% else %}
       <p class="muted">No categorical columns detected.</p>
     {% endif %}
   </div>
 
+  {% for fig in categorical_figs %}
+  <div class="card">
+    <h4>{{ fig.col }}</h4>
+    {{ fig.div | safe }}
+  </div>
+  {% endfor %}
+  {% if categorical_figs | length < categorical | length %}
+  <p class="muted">Charts shown for {{ categorical_figs | length }} of {{ categorical | length }} categorical columns.</p>
+  {% endif %}
+
   <div class="card">
     <h3>Datetime</h3>
     {% if dt %}
-      {% for col, info in dt.items() %}
-        <div class="card">
-          <h4><code>{{ col }}</code></h4>
+      {% for info in dt %}
+          <h4><code>{{ info.name }}</code></h4>
           <ul>
-            <li>Min: {{ info.min }}</li>
-            <li>Max: {{ info.max }}</li>
-            <li>Missing: {{ info.n_missing }}</li>
-            <li>Estimated frequency: {{ info.frequency }}</li>
+            <li>From {{ (info.min or '–') | replace('T00:00:00', '') | replace('T', ' ') }} to {{ (info.max or '–') | replace('T00:00:00', '') | replace('T', ' ') }}</li>
+            <li>Missing: {{ info.n_null | num }}{% if info.n_unparsed %}, could not be read as a date: {{ info.n_unparsed | num }}{% endif %}</li>
+            {% if info.format %}
+            <li>Read as: <code>{{ info.format }}</code>{% if info.ambiguous %} – the day/month order is ambiguous in this column, month first was assumed{% endif %}</li>
+            {% endif %}
           </ul>
-        </div>
       {% endfor %}
     {% else %}
       <p class="muted">No datetime columns detected.</p>
     {% endif %}
   </div>
-
-  {% if numeric_figs %}
-    <div class="card">
-      <h3>Numeric distributions (Plotly)</h3>
-      {% for fig in numeric_figs %}
-        <div class="card">
-          <h4>{{ fig.col }}</h4>
-          {{ fig.div | safe }}
-        </div>
-      {% endfor %}
-    </div>
-  {% endif %}
-
-  {% if categorical_figs %}
-    <div class="card">
-      <h3>Top categories (Plotly)</h3>
-      {% for fig in categorical_figs %}
-        <div class="card">
-          <h4>{{ fig.col }}</h4>
-          {{ fig.div | safe }}
-        </div>
-      {% endfor %}
-    </div>
-  {% endif %}
 </section>

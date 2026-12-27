@@ -1,70 +1,71 @@
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import Any, Dict
-from jinja2 import Environment, FileSystemLoader, select_autoescape
-from pathlib import Path
 
-from ..viz.plots import (
-    numeric_histograms,
-    categorical_bars,
-    correlation_heatmap,
-)
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from ..viz import plots
+
+
+def _num(value: Any) -> str:
+    """Readable number: 1234567 -> 1,234,567 and 0.30000000000000004 -> 0.3"""
+    if value is None:
+        return "–"
+    if float(value).is_integer() and abs(value) < 1e15:
+        return f"{int(value):,}"
+    return f"{value:,.2f}" if abs(value) >= 1000 else f"{value:.4g}"
+
 
 @dataclass
 class HTMLRenderer:
     """Render the EDA result dictionary to a single HTML string using Jinja2 templates."""
 
     def _get_template_dir(self) -> Path:
-        pkg_root = Path(__file__).parent
-        return pkg_root / "templates"
+        return Path(__file__).parent / "templates"
 
     def render(
         self,
-        result: Dict[str, Any],
+        result: dict[str, Any],
         df,
-        max_numeric_plots: int = 12,
-        max_categorical_plots: int = 12,
+        max_numeric_plots: int | None = 12,
+        max_categorical_plots: int | None = 12,
         theme: str = "dark",
+        profile: str = "standard",
+        source_name: str = "",
     ) -> str:
-        tdir = self._get_template_dir()
         env = Environment(
-            loader=FileSystemLoader(str(tdir)),
+            loader=FileSystemLoader(str(self._get_template_dir())),
             autoescape=select_autoescape(["html", "xml"]),
             trim_blocks=True,
             lstrip_blocks=True,
         )
-        base = env.get_template("base.html")
-        summary_t = env.get_template("sections/summary.html")
-        vars_t = env.get_template("sections/variables.html")
-        corr_t = env.get_template("sections/correlations.html")
+        env.filters["num"] = _num
 
         roles = result["roles"]
+        numeric_cols = roles["numeric"][:max_numeric_plots]
+        categorical_cols = roles["categorical"][:max_categorical_plots]
+        pearson = result["correlations"]["pearson"]
+        deep = profile == "deep"
 
-        # Generate figures (capped by limits)
-        numeric_cols = roles.get("numeric", [])[:max_numeric_plots]
-        categorical_cols = roles.get("categorical", [])[:max_categorical_plots]
-
-        numeric_figs = numeric_histograms(df, numeric_cols, theme=theme) if numeric_cols else []
-        categorical_figs = categorical_bars(df, categorical_cols, theme=theme) if categorical_cols else []
-
-        # Correlation figures
-        pearson_div = correlation_heatmap(result["correlations"]["pearson"], "Pearson correlation", theme=theme)
-        spearman_div = correlation_heatmap(result["correlations"]["spearman"], "Spearman correlation", theme=theme)
-
-        html = base.render(
+        return env.get_template("base.html").render(
             theme=theme,
-            summary_section=summary_t.render(summary=result["summary"], roles=roles),
-            variables_section=vars_t.render(
-                numeric=result["numeric"],
-                categorical=result["categorical"],
-                dt=result["datetime"],
-                numeric_figs=numeric_figs,
-                categorical_figs=categorical_figs,
-            ),
-            correlations_section=corr_t.render(
-                pearson_div=pearson_div,
-                spearman_div=spearman_div,
-                cols=result["correlations"]["columns"],
-            ),
+            profile=profile,
+            source_name=source_name,
+            plotly_js_url=plots.PLOTLY_JS_URL,
+            summary=result["summary"],
+            roles=roles,
+            numeric=result["numeric"],
+            categorical=result["categorical"],
+            dt=result["datetime"]["columns"],
+            missing_div=plots.missing_values(df, theme=theme),
+            numeric_figs=plots.numeric_distributions(df, numeric_cols, theme=theme),
+            categorical_figs=plots.categorical_bars(df, categorical_cols, theme=theme),
+            time_figs=plots.records_over_time(df, roles["datetime"], theme=theme),
+            pearson_div=plots.correlation_heatmap(pearson, theme=theme),
+            spearman_div=plots.correlation_heatmap(result["correlations"]["spearman"], theme=theme),
+            corr_cols=result["correlations"]["columns"],
+            scatter_figs=plots.scatter_pairs(df, pearson, theme=theme) if deep else [],
+            box_figs=plots.category_boxplots(df, categorical_cols, numeric_cols, theme=theme) if deep else [],
         )
-        return html

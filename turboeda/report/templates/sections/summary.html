@@ -1,24 +1,29 @@
 <section id="summary">
   <h2>Dataset summary</h2>
   <div class="card">
-    <p><strong>Rows:</strong> {{ summary.n_rows }} &nbsp; | &nbsp; <strong>Columns:</strong> {{ summary.n_cols }} &nbsp; | &nbsp; <strong>Memory:</strong> {{ summary.memory_mb }} MB</p>
-    <p><strong>Duplicate rows:</strong> {{ summary.duplicate_rows }}</p>
+    <p><strong>Rows:</strong> {{ summary.n_rows | num }} &nbsp; | &nbsp; <strong>Columns:</strong> {{ summary.n_cols }} &nbsp; | &nbsp; <strong>Memory:</strong> {{ summary.memory_mb }} MB &nbsp; | &nbsp; <strong>Duplicate rows:</strong> {{ summary.duplicate_rows | num }}</p>
+    {% if summary.n_rows_total > summary.n_rows %}
+    <p class="muted">Random sample of {{ summary.n_rows | num }} rows out of {{ summary.n_rows_total | num }}. All figures below describe the sample.</p>
+    {% endif %}
+    <p class="muted">Roles: numeric={{ roles.numeric | length }}, categorical={{ roles.categorical | length }}, datetime={{ roles.datetime | length }}, text={{ roles.text | length }}</p>
   </div>
   <div class="card">
-    <h3>Dtypes</h3>
-    <ul>
-      {% for col, dt in summary.dtypes.items() %}
-      <li><code>{{ col }}</code>: {{ dt }}</li>
-      {% endfor %}
-    </ul>
+    <h3>Missing values</h3>
+    {% if missing_div %}
+      {{ missing_div | safe }}
+    {% else %}
+      <p class="muted">No missing values.</p>
+    {% endif %}
   </div>
   <div class="card">
-    <h3>Missing values by column</h3>
-    <ul>
-      {% for col, miss in summary.missing_count.items() %}
-      <li><code>{{ col }}</code>: {{ miss }} ({{ (summary.missing_ratio[col] * 100) | round(2) }}%)</li>
-      {% endfor %}
-    </ul>
+    <h3>Columns</h3>
+    <div class="scroll">
+      <table>
+        <tr><th>Column</th><th>Type</th><th>Missing</th><th>Missing %</th></tr>
+        {% for col, dt_name in summary.dtypes.items() %}
+        <tr><td><code>{{ col }}</code></td><td>{{ dt_name }}</td><td>{{ summary.missing_count[col] | num }}</td><td>{{ (summary.missing_ratio[col] * 100) | round(2) }}%</td></tr>
+        {% endfor %}
+      </table>
+    </div>
   </div>
-  <div class="muted">Roles: numeric={{ roles.numeric | length }}, categorical={{ roles.categorical | length }}, datetime={{ roles.datetime | length }}, text={{ roles.text | length }}</div>
 </section>

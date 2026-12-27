@@ -1,133 +1,123 @@
 from __future__ import annotations
+
 import re
-from typing import Iterable, Tuple
+import warnings
+
 import pandas as pd
 
-# Common datetime formats to try quickly
-_COMMON_DT_FORMATS: tuple[str, ...] = (
-    "%Y-%m-%d",
-    "%Y/%m/%d",
-    "%Y.%m.%d",
-    "%Y-%m-%d %H:%M:%S",
-    "%Y/%m/%d %H:%M:%S",
-    "%Y.%m.%d %H:%M:%S",
-    "%Y-%m-%dT%H:%M:%S",
-    "%Y-%m-%dT%H:%M:%S%z",
-    "%Y-%m-%dT%H:%M:%S.%f",
-    "%Y-%m-%dT%H:%M:%S.%f%z",
-    "%d/%m/%Y",
-    "%d/%m/%Y %H:%M:%S",
+ISO = "ISO8601"
+
+# Order matters: on a tie the earlier format wins, so 03/04/2024 is read the
+# American way (March 4) unless another value in the column rules that out.
+_DATES = (
+    "%Y/%m/%d", "%Y.%m.%d", "%Y.%m.%d.", "%Y. %m. %d.",
+    "%m/%d/%Y", "%d/%m/%Y",
+    "%m-%d-%Y", "%d-%m-%Y",
     "%d.%m.%Y",
-    "%d.%m.%Y %H:%M:%S",
-    "%m/%d/%Y",
-    "%m/%d/%Y %H:%M:%S",
+    "%m/%d/%y", "%d/%m/%y",
 )
+_TIMES = ("", " %H:%M:%S", " %H:%M", " %I:%M:%S %p", " %I:%M %p")
+_FORMATS = tuple(d + t for d in _DATES for t in _TIMES)
 
-# Lightweight hint that a string looks like a date/datetime
-# - YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD
-# - DD/MM/YYYY, DD.MM.YYYY, MM/DD/YYYY
-# - ISO-like timestamps with 'T' and time
-_DATE_HINT_RE = re.compile(
-    r"""(?xi)
-    (?:\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)      # 2024-09-14, 2024/09/14, 2024.09.14
-    |
-    (?:\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b)    # 14/09/2024, 09/14/2024, 14.09.2024
-    |
-    (?:\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})  # 2024-09-14T12:34:56 (optionally with ms/zone)
-    """,
-)
+_DAY_MONTH_TWINS = (("%m/%d/", "%d/%m/"), ("%m-%d-", "%d-%m-"))
 
-def _best_datetime_format(sample: pd.Series, formats: Iterable[str]) -> Tuple[str | None, float]:
-    """Try a set of datetime formats and return (best_format, success_ratio)."""
-    if sample.empty:
-        return None, 0.0
-    best_fmt: str | None = None
-    best_ratio: float = 0.0
-    s = sample.astype(str)
+_DATE_HINT = re.compile(r"\d{4}[-/.]\s?\d{1,2}[-/.]\s?\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|[A-Za-z]{3,}.*\d{4}")
+_HAS_OFFSET = re.compile(r"\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$")
 
-    for fmt in formats:
-        parsed = pd.to_datetime(s, format=fmt, errors="coerce")
-        ratio = float(parsed.notna().mean()) if len(parsed) else 0.0
-        if ratio > best_ratio:
-            best_ratio = ratio
-            best_fmt = fmt
 
-    return best_fmt, best_ratio
-
-def _date_hint_ratio(sample: pd.Series) -> float:
-    """Share of values that look date-like according to a simple regex."""
-    if sample.empty:
-        return 0.0
-    s = sample.astype(str)
-    hits = s.str.contains(_DATE_HINT_RE, na=False)
-    return float(hits.mean())
-
-def _looks_like_datetime(sample: pd.Series, threshold: float = 0.8) -> bool:
-    """Heuristic: detect if a string-like column is datetime-like.
-
-    1) Try common explicit formats (fast, no warnings).
-    2) If none reach threshold, only then consider a general parse
-       IF enough values look like dates by regex hint.
-    """
-    if sample.empty:
-        return False
-
-    # 1) Fast formatted attempts
-    fmt, ratio = _best_datetime_format(sample, _COMMON_DT_FORMATS)
-    if ratio >= threshold:
-        return True
-
-    # 2) Skip noisy general parsing if almost nothing looks like date
-    hint_ratio = _date_hint_ratio(sample)
-    if hint_ratio < 0.2:  # if <20% look date-like, we assume NOT datetime
-        return False
-
-    # 3) Final broad attempt WITHOUT infer_datetime_format (deprecated)
-    #    Suppress only the specific "Could not infer format..." warning.
-    import warnings
+def _parse(values: pd.Series, fmt: str | None) -> pd.Series:
+    """Parse text with one format (None = free-form). Bad values become NaT."""
+    utc = fmt in (ISO, None) and bool(values.str.contains(_HAS_OFFSET).any())
     with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message="Could not infer format, so each element will be parsed individually",
-            category=UserWarning,
-        )
-        parsed_general = pd.to_datetime(sample.astype(str), errors="coerce")
-    ratio_general = float(parsed_general.notna().mean()) if len(parsed_general) else 0.0
-    return ratio_general >= threshold
+        warnings.simplefilter("ignore", UserWarning)
+        parsed = pd.to_datetime(values, format=fmt or "mixed", errors="coerce", utc=utc)
+    return parsed.dt.tz_localize(None) if utc else parsed
 
-def infer_types(df: pd.DataFrame) -> dict:
-    """Infer logical roles for variables: numeric, categorical, datetime, text."""
+
+def _twin(fmt: str) -> str | None:
+    for us, uk in _DAY_MONTH_TWINS:
+        if fmt.startswith(us):
+            return fmt.replace(us, uk, 1)
+        if fmt.startswith(uk):
+            return fmt.replace(uk, us, 1)
+    return None
+
+
+def parse_datetime_text(s: pd.Series, threshold: float = 0.8) -> tuple[pd.Series, dict] | None:
+    """Parse a text column as datetime, or return None if it does not look like one.
+
+    The info dict holds the format used, how many values could not be parsed,
+    and whether the day/month order was ambiguous.
+    """
+    text = s.dropna().astype(str).str.strip()
+    if text.empty:
+        return None
+    sample = text.head(500)
+    if sample.str.contains(_DATE_HINT).mean() < threshold:
+        return None
+
+    candidates: list[str | None] = [f for f in (ISO, *_FORMATS) if _parse(sample, f).notna().mean() >= 0.2]
+    if not candidates:
+        candidates = [None]
+
+    # Decide on the full column: a '25/04/2024' far down settles the day/month order
+    unique = pd.Series(text.unique())
+    ratios = {f: float(_parse(unique, f).notna().mean()) for f in candidates}
+    best = max(candidates, key=lambda f: ratios[f])  # max() keeps the first on ties
+    if ratios[best] < threshold and best is not None:
+        ratios[None] = float(_parse(unique, None).notna().mean())
+        best = None
+    if ratios[best] < threshold:
+        return None
+
+    parsed = _parse(text, best)
+    twin = _twin(best) if best else None
+    info = {
+        "format": best or "mixed",
+        "n_unparsed": int(parsed.isna().sum()),
+        "ambiguous": twin is not None and ratios.get(twin, 0.0) == ratios[best],
+    }
+    return parsed.reindex(s.index), info
+
+
+def prepare_types(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, list[str]], dict[str, dict]]:
+    """Infer the role of every column and convert date-like text to datetime.
+
+    Returns (converted DataFrame, roles, info about the parsed date columns).
+    """
     roles: dict[str, list[str]] = {"numeric": [], "categorical": [], "datetime": [], "text": []}
-    n = len(df)
+    dates: dict[str, dict] = {}
+    converted: dict[str, pd.Series] = {}
+    max_categories = min(100, max(10, int(0.2 * len(df))))
+    types = pd.api.types
 
     for col in df.columns:
         s = df[col]
-
-        # Numeric early exit
-        if pd.api.types.is_numeric_dtype(s):
+        if types.is_bool_dtype(s) or isinstance(s.dtype, pd.CategoricalDtype):
+            roles["categorical"].append(col)
+        elif types.is_complex_dtype(s):
+            roles["text"].append(col)
+        elif types.is_numeric_dtype(s):
             roles["numeric"].append(col)
-            continue
-
-        # Already datetime dtype
-        if pd.api.types.is_datetime64_any_dtype(s):
+        elif types.is_datetime64_any_dtype(s):
             roles["datetime"].append(col)
-            continue
-
-        # Object/string-like → decide among datetime/categorical/text
-        if s.dtype == "O" or pd.api.types.is_string_dtype(s):
-            sample = s.dropna().head(500)
-            if not sample.empty and _looks_like_datetime(sample):
+            if getattr(s.dt, "tz", None) is not None:
+                converted[col] = s.dt.tz_localize(None)
+        elif s.dtype == object or types.is_string_dtype(s):
+            result = parse_datetime_text(s)
+            if result is not None:
+                converted[col], dates[col] = result
                 roles["datetime"].append(col)
-                continue
-
-            nunique = s.nunique(dropna=True)
-            if nunique <= min(100, max(10, int(0.2 * n))):
+            elif s.nunique(dropna=True) <= max_categories:
                 roles["categorical"].append(col)
             else:
                 roles["text"].append(col)
-            continue
+        else:
+            roles["text"].append(col)
 
-        # Fallback
-        roles["text"].append(col)
+    return (df.assign(**converted) if converted else df), roles, dates
 
-    return roles
+
+def infer_types(df: pd.DataFrame) -> dict[str, list[str]]:
+    """Infer logical roles for variables: numeric, categorical, datetime, text."""
+    return prepare_types(df)[1]
